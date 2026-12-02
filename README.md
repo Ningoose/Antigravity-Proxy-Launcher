@@ -32,10 +32,10 @@
 「代理设置」可将多个 Clash Verge Rev 订阅合并为一个总控配置，并分别选择订阅和对应节点：
 
 1. 点击「创建总控配置」，勾选订阅并确认主策略组（默认使用最终 `MATCH` 对应的 select 组）。
-2. 确认迁移后，Launcher 会备份配置并正常重启一次 Clash Verge；原主策略组保留为「原配置」兜底项。
-3. 迁移后直接在 Launcher 中切换订阅和节点，操作通过 Mihomo API 生效，不再重启 Verge，也不会主动断开现有连接。
+2. 确认迁移后，Launcher 会备份配置并正常重启一次 Clash Verge；原主策略组保留为「原配置」兜底项。Verge 中只显示各订阅对应的节点组，总控入口和原配置的辅助组会隐藏。
+3. 迁移后直接在 Launcher 中切换订阅、对应节点或「原配置」，操作通过 Mihomo API 生效，不再重启 Verge，也不会主动断开现有连接。
 
-远程订阅由 Mihomo 自动更新；本地文件订阅会转换为 inline provider，文件变化后需点击「重新同步」。迁移或同步失败时会尝试恢复备份，也可在 Verge 的 `backups/Antigravity-*` 目录找到备份。
+远程订阅由 Mihomo 自动更新，远程内容解析失败时使用 Verge 已缓存的节点作为备用；本地文件订阅会转换为 inline provider，文件变化后需点击「重新同步」。迁移或同步失败时会尝试恢复备份，也可在 Verge 的 `backups/Antigravity-*` 目录找到备份。
 
 只读诊断命令：`swift run AntigravityProxyLauncher -- --clash-verge-doctor`（在 `launcher/` 目录执行）。
 

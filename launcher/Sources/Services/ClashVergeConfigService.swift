@@ -258,6 +258,10 @@ struct ClashVergeConfigService {
             rules = rules.map { replacingRuleTarget(mainGroupName, with: fallbackName, in: $0) }
         }
 
+        for index in groups.indices {
+            groups[index]["hidden"] = true
+        }
+
         var subscriptions: [ClashSubscription] = []
         var subscriptionGroupNames: [String] = []
         var reservedNames = Set(groups.compactMap { $0["name"] as? String })
@@ -291,6 +295,7 @@ struct ClashVergeConfigService {
         groups.append([
             "name": mainGroupName,
             "type": "select",
+            "hidden": true,
             "proxies": subscriptionGroupNames + [fallbackName]
         ])
         configuration["proxy-groups"] = groups
@@ -328,6 +333,10 @@ struct ClashVergeConfigService {
                 "health-check": healthCheck,
                 "override": ["additional-prefix": "[\(profile.name)] "]
             ]
+            if let cached = try? loadProfileConfiguration(profile),
+               let proxies = cached["proxies"] as? [[String: Any]], !proxies.isEmpty {
+                provider["payload"] = proxies
+            }
             if let userAgent = profile.userAgent, !userAgent.isEmpty {
                 provider["header"] = ["User-Agent": [userAgent]]
             }

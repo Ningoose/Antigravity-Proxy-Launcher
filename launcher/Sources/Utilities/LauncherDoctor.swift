@@ -162,6 +162,10 @@ struct LauncherDoctor {
                 print("总控策略组: \(runtime.groups[manifest.masterGroupName] == nil ? "未加载" : "已加载")")
                 print("当前订阅: \(runtime.selectedSubscription?.name ?? "原配置")")
                 print("当前节点: \(runtime.selectedNodeName ?? "N/A")")
+                for subscription in runtime.subscriptions {
+                    let count = runtime.groups[subscription.groupName]?.nodes.count ?? 0
+                    print("可用节点[\(subscription.name)]: \(count)")
+                }
                 print("Mixed 端口: \(runtime.mixedPort.map(String.init) ?? "未开放")")
             } else {
                 print("总控配置: 尚未创建")

@@ -17,6 +17,14 @@ struct MihomoAPIClient {
         let proxies: [String: MihomoProxy]
     }
 
+    private struct ProxyProvider: Decodable {
+        let proxies: [MihomoProxy]
+    }
+
+    private struct ProvidersResponse: Decodable {
+        let providers: [String: ProxyProvider]
+    }
+
     private struct ConfigResponse: Decodable {
         let mixedPort: Int?
         let socksPort: Int?
@@ -88,15 +96,24 @@ struct MihomoAPIClient {
 
     func runtimeSnapshot(manifest: ClashVergeManifest) throws -> ClashVergeRuntimeSnapshot {
         let proxies = try request("GET", path: "/proxies", decode: ProxiesResponse.self).proxies
+        let providerProxies = (try? request("GET", path: "/providers/proxies", decode: ProvidersResponse.self))?
+            .providers.values.flatMap(\.proxies) ?? []
+        var nodeDetails = proxies
+        for proxy in providerProxies {
+            if let name = proxy.name {
+                nodeDetails[name] = proxy
+            }
+        }
         let configs = try request("GET", path: "/configs", decode: ConfigResponse.self)
         var groups: [String: MihomoProxyGroup] = [:]
         let names = [manifest.masterGroupName] + manifest.subscriptions.map(\.groupName)
         for name in names {
             guard let proxy = proxies[name], proxy.type.lowercased() == "selector" else { continue }
             let nodes = (proxy.all ?? []).compactMap { nodeName -> MihomoNode? in
-                guard !["DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE"].contains(nodeName.uppercased()),
-                      proxies[nodeName] != nil else { return nil }
-                return MihomoNode(name: nodeName, delay: proxies[nodeName]?.latestDelay)
+                guard !["DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE"].contains(nodeName.uppercased()) else {
+                    return nil
+                }
+                return MihomoNode(name: nodeName, delay: nodeDetails[nodeName]?.latestDelay)
             }
             groups[name] = MihomoProxyGroup(name: name, now: proxy.now ?? "", nodes: nodes)
         }

@@ -81,7 +81,7 @@ struct ClashVergeSettingsView: View {
             Button("取消", role: .cancel) {}
             Button("重新同步") { appState.resynchronizeClashVerge() }
         } message: {
-            Text("远程订阅平时由 Mihomo 自动更新。此操作主要用于重新读取本地 inline 订阅，会备份配置并正常重启一次 Clash Verge。")
+            Text("远程订阅平时由 Mihomo 自动更新。此操作会重新读取远程订阅的本地备用缓存及 inline 订阅，并备份配置、正常重启一次 Clash Verge。")
         }
     }
 
@@ -92,7 +92,9 @@ struct ClashVergeSettingsView: View {
                 Picker("", selection: Binding(
                     get: { runtime.selectedSubscription?.id ?? "" },
                     set: { id in
-                        if let subscription = subscriptions.first(where: { $0.id == id }) {
+                        if id.isEmpty {
+                            appState.selectClashOriginalConfiguration()
+                        } else if let subscription = subscriptions.first(where: { $0.id == id }) {
                             appState.selectClashSubscription(subscription)
                         }
                     }

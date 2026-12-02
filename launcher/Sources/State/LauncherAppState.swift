@@ -555,6 +555,13 @@ final class LauncherAppState: ObservableObject {
         }
     }
 
+    func selectClashOriginalConfiguration() {
+        guard !isClashVergeBusy, let manifest = clashManifest else { return }
+        performClashSelection(group: manifest.masterGroupName, node: manifest.fallbackGroupName, manifest: manifest) {
+            "已切换到原配置"
+        }
+    }
+
     func selectClashNode(_ node: MihomoNode) {
         guard !isClashVergeBusy,
               let manifest = clashManifest,
