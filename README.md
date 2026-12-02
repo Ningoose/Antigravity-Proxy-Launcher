@@ -27,6 +27,18 @@
 
 > 首次打开若提示"无法验证开发者"：`xattr -cr /Applications/Antigravity\ Proxy\ Launcher.app`
 
+### Clash Verge 多订阅
+
+「代理设置」可将多个 Clash Verge Rev 订阅合并为一个总控配置，并分别选择订阅和对应节点：
+
+1. 点击「创建总控配置」，勾选订阅并确认主策略组（默认使用最终 `MATCH` 对应的 select 组）。
+2. 确认迁移后，Launcher 会备份配置并正常重启一次 Clash Verge；原主策略组保留为「原配置」兜底项。
+3. 迁移后直接在 Launcher 中切换订阅和节点，操作通过 Mihomo API 生效，不再重启 Verge，也不会主动断开现有连接。
+
+远程订阅由 Mihomo 自动更新；本地文件订阅会转换为 inline provider，文件变化后需点击「重新同步」。迁移或同步失败时会尝试恢复备份，也可在 Verge 的 `backups/Antigravity-*` 目录找到备份。
+
+只读诊断命令：`swift run AntigravityProxyLauncher -- --clash-verge-doctor`（在 `launcher/` 目录执行）。
+
 ---
 
 ## 📖 操作文档
@@ -40,7 +52,7 @@
 | 标签页 | 说明 |
 |--------|------|
 | 运行状态 | 应用总览，一键修复/启动/关闭 |
-| 代理设置 | 全局代理节点配置、连通性检测、日志级别、模型映射开关 |
+| 代理设置 | Clash Verge 多订阅与节点选择、全局代理配置、连通性检测、日志级别、模型映射开关 |
 | 模型映射 | AI API 跨厂商转译规则（内置 DeepSeek / OfoxAI / CodeBuddy） |
 | 配额管理 | Google OAuth 登录，实时配额看板 |
 | 系统诊断 | 所有日志和配置文件路径一览，支持复制/Finder 定位 |

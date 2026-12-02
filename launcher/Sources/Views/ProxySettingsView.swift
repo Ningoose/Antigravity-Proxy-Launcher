@@ -56,6 +56,8 @@ struct ProxySettingsView: View {
                         .padding(.leading, 32)
                 }
 
+                ClashVergeSettingsView()
+
                 // Settings card
                 VStack(alignment: .leading, spacing: 16) {
                     headerView

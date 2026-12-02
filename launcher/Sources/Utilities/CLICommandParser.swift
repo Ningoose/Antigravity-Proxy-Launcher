@@ -5,6 +5,7 @@ enum LauncherCLICommand: Equatable {
     case verifyPatched
     case verifyAll
     case restartGateway
+    case clashVergeDoctor
     case patchAndLaunch
     case help
     case unknown(String)
@@ -25,6 +26,7 @@ enum LauncherCLICommandParser {
             case "--verify-patched": return .verifyPatched
             case "--verify-all": return .verifyAll
             case "--restart-gateway": return .restartGateway
+            case "--clash-verge-doctor": return .clashVergeDoctor
             case "--patch-and-launch": return .patchAndLaunch
             case "--help", "-h": return .help
             default:
@@ -47,6 +49,7 @@ Usage:
     \(executableName) --verify-patched
     \(executableName) --verify-all      # 逐个目标检查 Antigravity / IDE / Gemini / agy
     \(executableName) --restart-gateway # 按最新配置重启本地网关（18081）
+    \(executableName) --clash-verge-doctor # 检查订阅、主策略组和 Mihomo 控制器
     \(executableName) --patch-and-launch
     \(executableName) --help
 
@@ -57,6 +60,7 @@ Legacy SwiftPM mode:
   swift run AntigravityProxyLauncher -- --verify-patched
   swift run AntigravityProxyLauncher -- --verify-all
   swift run AntigravityProxyLauncher -- --restart-gateway
+  swift run AntigravityProxyLauncher -- --clash-verge-doctor
   swift run AntigravityProxyLauncher -- --patch-and-launch
   swift run AntigravityProxyLauncher -- --help
 

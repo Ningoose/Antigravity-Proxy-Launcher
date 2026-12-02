@@ -50,6 +50,15 @@ final class LauncherAppState: ObservableObject {
     @Published var releaseUpdateStatusMessage: String?
     @Published var releaseUpdateErrorMessage: String?
 
+    @Published var clashPreview: ClashVergeMigrationPreview?
+    @Published var clashSelectedProfileIDs: Set<String> = []
+    @Published var clashMainGroupName = ""
+    @Published var clashManifest: ClashVergeManifest?
+    @Published var clashRuntime: ClashVergeRuntimeSnapshot?
+    @Published var isClashVergeBusy = false
+    @Published var clashVergeStatusMessage: String?
+    @Published var clashVergeErrorMessage: String?
+
     @Published var allAppStatuses: [TargetApp: MenuBarAppStatus] = [:]
 
     @Published var selectedApp: TargetApp = .antigravity {
@@ -96,6 +105,7 @@ final class LauncherAppState: ObservableObject {
     private let settingsService = AppSettingsService()
     private let patchedAppHealthService = PatchedAppHealthService()
     private let releaseUpdateService = ReleaseUpdateService()
+    private let clashVergeConfigService = ClashVergeConfigService()
 
     func refresh() {
         loadProxyConfig()
@@ -432,6 +442,223 @@ final class LauncherAppState: ObservableObject {
         } catch {
             modelRoutingErrorMessage = "保存模型映射配置失败: \(error.localizedDescription)"
             appendLog("保存模型映射配置失败: \(error.localizedDescription)")
+        }
+    }
+
+    func refreshClashVerge() {
+        guard !isClashVergeBusy else { return }
+        isClashVergeBusy = true
+        clashVergeErrorMessage = nil
+        Task {
+            do {
+                let result = try await clashBackground { () throws -> (
+                    preview: ClashVergeMigrationPreview?,
+                    manifest: ClashVergeManifest?,
+                    runtime: ClashVergeRuntimeSnapshot?
+                ) in
+                    let preview = self.clashVergeConfigService.isInstalled
+                        ? try? self.clashVergeConfigService.loadMigrationPreview() : nil
+                    guard let manifest = self.clashVergeConfigService.loadManifest() else {
+                        return (preview, nil, nil)
+                    }
+                    let client = try MihomoAPIClient.discover()
+                    let runtime = try client.runtimeSnapshot(manifest: manifest)
+                    guard runtime.groups[manifest.masterGroupName] != nil else {
+                        return (preview, manifest, nil)
+                    }
+                    return (preview, manifest, runtime)
+                }
+                clashPreview = result.preview
+                clashManifest = result.manifest
+                clashRuntime = result.runtime
+                initializeClashMigrationSelectionIfNeeded()
+                if result.manifest != nil && result.runtime == nil {
+                    clashVergeStatusMessage = "总控配置未启用或尚未加载，请在 Clash Verge 中启用“Antigravity 总控”"
+                } else if result.runtime != nil {
+                    clashVergeStatusMessage = "已连接 Clash Verge"
+                } else {
+                    clashVergeStatusMessage = "请选择订阅并创建总控配置"
+                }
+            } catch {
+                clashRuntime = nil
+                clashVergeErrorMessage = error.localizedDescription
+            }
+            isClashVergeBusy = false
+        }
+    }
+
+    func migrateClashVerge() {
+        guard !isClashVergeBusy else { return }
+        let selected = clashSelectedProfileIDs
+        let mainGroup = clashMainGroupName
+        isClashVergeBusy = true
+        clashVergeErrorMessage = nil
+        clashVergeStatusMessage = "正在备份配置并重启 Clash Verge..."
+        Task {
+            do {
+                let result = try await clashBackground { () throws -> ClashVergeRuntimeSnapshot in
+                    let migration = try self.clashVergeConfigService.migrate(
+                        selectedProfileUIDs: selected,
+                        mainGroupName: mainGroup
+                    )
+                    do {
+                        return try self.waitForClashRuntime(manifest: migration.manifest)
+                    } catch {
+                        try? self.clashVergeConfigService.rollback(backupDirectory: migration.backupDirectory)
+                        throw error
+                    }
+                }
+                clashManifest = clashVergeConfigService.loadManifest()
+                clashRuntime = result
+                syncClashUpstream(result)
+                clashVergeStatusMessage = "总控配置已启用，后续切换无需重启"
+                appendLog("Clash Verge 总控配置已启用")
+            } catch {
+                clashVergeStatusMessage = nil
+                clashVergeErrorMessage = "迁移失败，已尝试恢复原配置：\(error.localizedDescription)"
+            }
+            isClashVergeBusy = false
+        }
+    }
+
+    func resynchronizeClashVerge() {
+        guard !isClashVergeBusy, clashManifest != nil else { return }
+        isClashVergeBusy = true
+        clashVergeErrorMessage = nil
+        clashVergeStatusMessage = "正在同步订阅并重启 Clash Verge..."
+        Task {
+            do {
+                let result = try await clashBackground { () throws -> ClashVergeRuntimeSnapshot in
+                    let migration = try self.clashVergeConfigService.resynchronize()
+                    do {
+                        return try self.waitForClashRuntime(manifest: migration.manifest)
+                    } catch {
+                        try? self.clashVergeConfigService.rollback(backupDirectory: migration.backupDirectory)
+                        throw error
+                    }
+                }
+                clashManifest = clashVergeConfigService.loadManifest()
+                clashRuntime = result
+                clashVergeStatusMessage = "订阅已重新同步"
+            } catch {
+                clashVergeStatusMessage = nil
+                clashVergeErrorMessage = "同步失败，已尝试恢复原配置：\(error.localizedDescription)"
+            }
+            isClashVergeBusy = false
+        }
+    }
+
+    func selectClashSubscription(_ subscription: ClashSubscription) {
+        guard !isClashVergeBusy, let manifest = clashManifest else { return }
+        performClashSelection(group: manifest.masterGroupName, node: subscription.groupName, manifest: manifest) {
+            "已切换订阅：\(subscription.name)"
+        }
+    }
+
+    func selectClashNode(_ node: MihomoNode) {
+        guard !isClashVergeBusy,
+              let manifest = clashManifest,
+              let subscription = clashRuntime?.selectedSubscription else { return }
+        performClashSelection(group: subscription.groupName, node: node.name, manifest: manifest) {
+            "已切换节点：\(node.name)"
+        }
+    }
+
+    func syncClashUpstreamFromRuntime() {
+        guard let runtime = clashRuntime else { return }
+        syncClashUpstream(runtime)
+    }
+
+    private func performClashSelection(
+        group: String,
+        node: String,
+        manifest: ClashVergeManifest,
+        successMessage: @escaping () -> String
+    ) {
+        isClashVergeBusy = true
+        clashVergeErrorMessage = nil
+        Task {
+            do {
+                let runtime = try await clashBackground { () throws -> ClashVergeRuntimeSnapshot in
+                    let client = try MihomoAPIClient.discover()
+                    try client.select(group: group, node: node)
+                    return try client.runtimeSnapshot(manifest: manifest)
+                }
+                clashRuntime = runtime
+                clashVergeStatusMessage = successMessage()
+            } catch {
+                clashVergeErrorMessage = error.localizedDescription
+                clashVergeStatusMessage = nil
+                if let current = try? await clashBackground({
+                    try MihomoAPIClient.discover().runtimeSnapshot(manifest: manifest)
+                }) {
+                    clashRuntime = current
+                }
+            }
+            isClashVergeBusy = false
+        }
+    }
+
+    private func waitForClashRuntime(manifest: ClashVergeManifest) throws -> ClashVergeRuntimeSnapshot {
+        let deadline = Date().addingTimeInterval(60)
+        var lastError: Error?
+        while Date() < deadline {
+            do {
+                let runtime = try MihomoAPIClient.discover().runtimeSnapshot(manifest: manifest)
+                let allGroupsLoaded = runtime.groups[manifest.masterGroupName] != nil && manifest.subscriptions.allSatisfy {
+                    runtime.groups[$0.groupName] != nil
+                }
+                if allGroupsLoaded { return runtime }
+            } catch {
+                lastError = error
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        throw lastError ?? ClashVergeError.requestFailed("等待总控配置加载超时，已恢复原配置")
+    }
+
+    private func syncClashUpstream(_ runtime: ClashVergeRuntimeSnapshot) {
+        let endpoint: (port: Int, type: String)?
+        if let port = runtime.mixedPort {
+            endpoint = (port, "socks5")
+        } else if let port = runtime.socksPort {
+            endpoint = (port, "socks5")
+        } else if let port = runtime.httpPort {
+            endpoint = (port, "http")
+        } else {
+            endpoint = nil
+        }
+        guard let endpoint else {
+            clashVergeErrorMessage = "Mihomo 未开放 mixed/SOCKS/HTTP 端口，请手动配置上游代理"
+            return
+        }
+        guard proxyConfigDraft.proxy.host != "127.0.0.1" ||
+                proxyConfigDraft.proxy.port != endpoint.port ||
+                proxyConfigDraft.proxy.type != endpoint.type else { return }
+        proxyConfigDraft.proxy = .init(host: "127.0.0.1", port: endpoint.port, type: endpoint.type)
+        saveProxyConfig()
+        clashVergeStatusMessage = "已同步上游代理端口：\(endpoint.port)"
+    }
+
+    private func initializeClashMigrationSelectionIfNeeded() {
+        if clashSelectedProfileIDs.isEmpty, let profiles = clashPreview?.profiles {
+            let preferredNames = ["新心跳", "Hitun", "ImmTelecom_Clash.yaml"]
+            clashSelectedProfileIDs = Set(profiles.filter { preferredNames.contains($0.name) }.map(\.uid))
+        }
+        if clashMainGroupName.isEmpty {
+            clashMainGroupName = clashPreview?.suggestedMainGroupName ?? clashPreview?.mainGroupNames.first ?? ""
+        }
+    }
+
+    private func clashBackground<T>(_ work: @escaping () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    continuation.resume(returning: try work())
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
         }
     }
 

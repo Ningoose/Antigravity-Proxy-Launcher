@@ -21,6 +21,8 @@ struct AntigravityProxyLauncherCLI {
             Darwin.exit(doctor.verifyAllTargetsFromCLI())
         case .restartGateway:
             Darwin.exit(doctor.restartGatewayFromCLI())
+        case .clashVergeDoctor:
+            Darwin.exit(doctor.clashVergeFromCLI())
         case .patchAndLaunch:
             Darwin.exit(doctor.patchAndLaunchFromCLI())
         case .help:

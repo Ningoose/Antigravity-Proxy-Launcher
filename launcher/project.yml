@@ -1,6 +1,10 @@
 name: AntigravityProxyLauncher
 options:
   createIntermediateGroups: true
+packages:
+  Yams:
+    url: https://github.com/jpsim/Yams.git
+    from: 5.1.3
 settings:
   base:
     SWIFT_VERSION: 5.0
@@ -10,6 +14,8 @@ targets:
     type: application
     platform: macOS
     deploymentTarget: "13.0"
+    dependencies:
+      - package: Yams
     sources:
       - path: Sources
         excludes:
@@ -33,6 +39,8 @@ targets:
     type: tool
     platform: macOS
     deploymentTarget: "13.0"
+    dependencies:
+      - package: Yams
     sources:
       - path: Sources
         includes:

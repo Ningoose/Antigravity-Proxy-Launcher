@@ -143,6 +143,48 @@ struct LauncherDoctor {
         dispatchMain()
     }
 
+    func clashVergeFromCLI() -> Int32 {
+        do {
+            let service = ClashVergeConfigService()
+            let preview = try service.loadMigrationPreview()
+            print("Clash Verge 订阅: \(preview.profiles.map(\.name).joined(separator: ", "))")
+            print("建议主策略组: \(preview.suggestedMainGroupName ?? "需要手动选择")")
+            let preferredNames = ["新心跳", "Hitun", "ImmTelecom_Clash.yaml"]
+            let selected = Set(preview.profiles.filter { preferredNames.contains($0.name) }.map(\.uid))
+            if selected.count == preferredNames.count, let mainGroup = preview.suggestedMainGroupName {
+                let manifest = try service.validateMigration(selectedProfileUIDs: selected, mainGroupName: mainGroup)
+                print("迁移预检: 通过（\(manifest.subscriptions.count) 个订阅，兜底组 \(manifest.fallbackGroupName)）")
+            }
+            let client = try MihomoAPIClient.discover()
+            print("Mihomo 控制器: 已连接，版本 \(try client.version())")
+            if let manifest = service.loadManifest() {
+                let runtime = try client.runtimeSnapshot(manifest: manifest)
+                print("总控策略组: \(runtime.groups[manifest.masterGroupName] == nil ? "未加载" : "已加载")")
+                print("当前订阅: \(runtime.selectedSubscription?.name ?? "原配置")")
+                print("当前节点: \(runtime.selectedNodeName ?? "N/A")")
+                print("Mixed 端口: \(runtime.mixedPort.map(String.init) ?? "未开放")")
+            } else {
+                print("总控配置: 尚未创建")
+                if let mainGroup = preview.suggestedMainGroupName {
+                    let probe = ClashVergeManifest(
+                        version: ClashVergeManifest.currentVersion,
+                        profileUID: ClashVergeConfigService.masterProfileUID,
+                        fileName: "AntigravityMaster.yaml",
+                        masterGroupName: mainGroup,
+                        fallbackGroupName: "",
+                        subscriptions: []
+                    )
+                    let runtime = try client.runtimeSnapshot(manifest: probe)
+                    print("运行状态读取: \(runtime.groups[mainGroup] == nil ? "失败" : "通过")，Mixed 端口 \(runtime.mixedPort.map(String.init) ?? "未开放")")
+                }
+            }
+            return LauncherErrorCode.success.rawValue
+        } catch {
+            print("Clash Verge 检查失败: \(error.localizedDescription)")
+            return LauncherErrorCode.verifyFailed.rawValue
+        }
+    }
+
     func patchAndLaunchFromCLI() -> Int32 {
         print("=== Antigravity Proxy Launcher CLI Patch Workflow ===")
 
